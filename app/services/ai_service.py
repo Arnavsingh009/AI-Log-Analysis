@@ -29,19 +29,33 @@ def _heuristic_fallback(service_name: str, message: str, stack_trace: str, reaso
     """Deterministic fallback RCA when Groq API is unavailable or unconfigured."""
     combined = f"{message}\n{stack_trace}".lower()
 
+    if "memoryerror" in combined or "oom" in combined or "pool" in combined or "operationalerror" in combined:
+        return {
+            "root_cause": f"Critical resource or database pool exhaustion detected in {service_name} ({reason}).",
+            "affected_component": f"{service_name} / infrastructure-pool",
+            "severity": "CRITICAL",
+            "suggested_fix": "Increase memory/pool capacity, audit unclosed DB sessions, and enable connection health pre-ping.",
+        }
+    if "ratelimit" in combined or "429" in combined or "stale fallback" in combined or "degraded" in combined:
+        return {
+            "root_cause": f"Recoverable rate-limit or degraded cache latency in {service_name} ({reason}).",
+            "affected_component": f"{service_name} / integration-layer",
+            "severity": "MEDIUM",
+            "suggested_fix": "Respect Retry-After headers, tune circuit-breaker thresholds, and monitor cache SLA.",
+        }
+    if "validation" in combined or "malformed" in combined or "deprecated" in combined or "deprecation" in combined:
+        return {
+            "root_cause": f"Non-fatal input validation or legacy client deprecation event in {service_name} ({reason}).",
+            "affected_component": f"{service_name} / request-validation",
+            "severity": "LOW",
+            "suggested_fix": "Return a clean 400/warning message for invalid optional fields and schedule client deprecation.",
+        }
     if "timeout" in combined or "unreachable" in combined or "timed out" in combined:
         return {
             "root_cause": f"Downstream network or dependency timeout in {service_name} ({reason}).",
             "affected_component": service_name,
             "severity": "HIGH",
             "suggested_fix": "Verify upstream availability, configure bounded retries with exponential backoff, and increase socket timeout thresholds.",
-        }
-    if "pool" in combined or "operationalerror" in combined or "connection" in combined:
-        return {
-            "root_cause": f"Database or connection pool exhaustion detected in {service_name} ({reason}).",
-            "affected_component": f"{service_name} / database-pool",
-            "severity": "CRITICAL",
-            "suggested_fix": "Increase max pool size, audit unclosed DB sessions, and enable connection health pre-ping.",
         }
     if "keyerror" in combined or "jwt" in combined or "auth" in combined or "unauthorized" in combined:
         return {
@@ -71,6 +85,12 @@ def analyze_stack_trace(service_name: str, message: str, stack_trace: str) -> di
     prompt = f"""You are an automated Site Reliability Engineer (SRE).
 Analyze this system crash and output ONLY valid JSON.
 Do not wrap in markdown tags or backticks.
+
+Severity classification rubric (pick the most accurate level, do NOT default everything to HIGH):
+- CRITICAL: Complete outage, worker crash/OOM, or database pool exhaustion affecting all traffic.
+- HIGH: Core user-facing failure (e.g., payment gateway timeout, auth/JWT failure) blocking requests.
+- MEDIUM: Degraded performance, rate limits (429), or recoverable errors with working fallback/retry.
+- LOW: Minor client input validation issues, ignored optional fields, or deprecation notices.
 
 Expected JSON format:
 {{
