@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AegisLog AI | Operator Sign In</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: {
+              950: '#080710',
+              900: '#100e1d',
+              850: '#161328',
+              800: '#1f1b38',
+              700: '#2d2850',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #080710;
+      background-image:
+        radial-gradient(circle at 18% 20%, rgba(139, 92, 246, 0.16), transparent 42%),
+        radial-gradient(circle at 82% 80%, rgba(20, 184, 166, 0.14), transparent 42%);
+    }
+  </style>
+</head>
+<body class="text-zinc-100 min-h-screen flex items-center justify-center p-4 font-sans antialiased">
+
+  <div class="w-full max-w-md relative">
+    <div class="absolute -inset-0.5 bg-gradient-to-r from-violet-600/40 via-fuchsia-500/30 to-teal-500/40 rounded-2xl blur opacity-60"></div>
+
+    <div class="relative bg-obsidian-900/95 backdrop-blur-xl border border-obsidian-700/80 rounded-2xl shadow-2xl p-8">
+      <div class="flex items-center gap-3.5 mb-7">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-500/25 to-teal-500/20 border border-violet-400/30 flex items-center justify-center text-violet-300 shadow-inner">
+          <i class="fa-solid fa-wave-square text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight text-white">AegisLog AI</h1>
+          <p class="text-xs text-zinc-400">Autonomous Log Triage &amp; RCA Console</p>
+        </div>
+      </div>
+
+      {% if error %}
+      <div class="mb-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center gap-2.5">
+        <i class="fa-solid fa-circle-exclamation text-rose-400"></i>
+        <span>{{ error }}</span>
+      </div>
+      {% endif %}
+
+      <form action="/login" method="POST" class="space-y-5">
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">Operator Username</label>
+          <div class="relative">
+            <i class="fa-solid fa-user-astronaut absolute left-3.5 top-3.5 text-violet-400/70 text-sm"></i>
+            <input type="text" name="username" required placeholder="admin"
+              class="w-full bg-obsidian-950/90 border border-obsidian-700 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500/50 transition">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-2">Access Passcode</label>
+          <div class="relative">
+            <i class="fa-solid fa-key absolute left-3.5 top-3.5 text-teal-400/70 text-sm"></i>
+            <input id="password-input" type="password" name="password" required placeholder="••••••••"
+              class="w-full bg-obsidian-950/90 border border-obsidian-700 rounded-xl py-2.5 pl-10 pr-10 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400/40 transition">
+            <button type="button" onclick="togglePassword()" aria-label="Toggle password visibility"
+              class="absolute right-3 top-3 text-zinc-500 hover:text-zinc-300 text-sm cursor-pointer">
+              <i id="eye-icon" class="fa-regular fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit"
+          class="w-full bg-gradient-to-r from-violet-600 to-teal-500 hover:from-violet-500 hover:to-teal-400 text-white font-semibold py-2.5 rounded-xl text-sm shadow-lg shadow-violet-600/25 transition duration-200 cursor-pointer">
+          Authenticate Session <i class="fa-solid fa-arrow-right ml-1.5 text-xs"></i>
+        </button>
+      </form>
+
+      <div class="mt-6 pt-5 border-t border-obsidian-700/60 flex items-center justify-between text-xs text-zinc-500">
+        <span>Demo Login:</span>
+        <span class="font-mono text-violet-300 bg-obsidian-950 px-2.5 py-1 rounded-lg border border-obsidian-700">admin / sre2026</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function togglePassword() {
+      const input = document.getElementById('password-input');
+      const icon = document.getElementById('eye-icon');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.classList.replace('fa-eye', 'fa-eye-slash');
+      } else {
+        input.type = 'password';
+        icon.classList.replace('fa-eye-slash', 'fa-eye');
+      }
+    }
+  </script>
+</body>
+</html>

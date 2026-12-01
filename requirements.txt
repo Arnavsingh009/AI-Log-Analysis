@@ -1,7 +1,13 @@
 fastapi
-uvicorn
+uvicorn[standard]
 pydantic
 requests
 redis
 groq
+sqlalchemy
+jinja2
+python-multipart
+python-dotenv
+httpx
 pytest
+psycopg2-binary

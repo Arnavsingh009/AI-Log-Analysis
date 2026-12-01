@@ -1,234 +1,769 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Autonomous SRE Incident Triage Dashboard</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AegisLog AI | Incident Triage Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <script>
     tailwind.config = {
-      darkMode: 'class',
       theme: {
         extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
           colors: {
-            brandDark: '#0b0f19',
-            cardDark: '#111827',
-            borderDark: '#1f2937',
-            accentBlue: '#3b82f6',
+            obsidian: {
+              950: '#080710',
+              900: '#100e1d',
+              850: '#161328',
+              800: '#1f1b38',
+              700: '#2d2850',
+            }
           }
         }
       }
     }
   </script>
+  <style>
+    body {
+      background-color: #080710;
+      background-image:
+        radial-gradient(circle at 12% 0%, rgba(139, 92, 246, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(20, 184, 166, 0.11), transparent 34%);
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #080710; }
+    ::-webkit-scrollbar-thumb { background: #2d2850; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4c4384; }
+  </style>
 </head>
-<body class="bg-brandDark text-slate-200 min-h-screen flex flex-col font-sans">
+<body class="text-zinc-100 min-h-screen font-sans antialiased">
 
-  <!-- Top Header -->
-  <header class="border-b border-borderDark px-8 py-4 bg-cardDark/50 backdrop-blur sticky top-0 z-50 flex items-center justify-between">
-    <div class="flex items-center space-x-3">
-      <span class="w-3 h-3 rounded-full bg-emerald-500 animate-pulse"></span>
-      <h1 class="text-xl font-bold tracking-wide text-white">AI Log Triage & Incident Engine</h1>
-    </div>
-    <div class="flex items-center space-x-4 text-xs text-slate-400">
-      <span id="connection-status" class="px-2.5 py-1 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">
-        Engine Connected
-      </span>
-      <span>Polling every 3s</span>
-    </div>
-  </header>
-
-  <!-- Main Container -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-6 py-8 space-y-8">
-
-    <!-- Telemetry & SLA Metrics Grid -->
-    <section>
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-        
-        <!-- Total Ingested Logs -->
-        <div class="bg-cardDark border border-borderDark rounded-lg p-4">
-          <p class="text-xs uppercase font-medium text-slate-400">Total Logs Ingested</p>
-          <p id="metric-total-logs" class="text-2xl font-bold text-white mt-1">--</p>
-          <p class="text-[11px] text-slate-500 mt-1">Real-time throughput</p>
+  <!-- Top Navigation -->
+  <nav class="sticky top-0 z-30 bg-obsidian-950/85 backdrop-blur-xl border-b border-obsidian-700/70 px-6 py-3.5">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500/25 to-teal-500/20 border border-violet-400/30 flex items-center justify-center text-violet-300">
+          <i class="fa-solid fa-wave-square"></i>
         </div>
-
-        <!-- Open vs Resolved Incidents -->
-        <div class="bg-cardDark border border-borderDark rounded-lg p-4">
-          <p class="text-xs uppercase font-medium text-slate-400">Active Incidents</p>
-          <div class="flex items-baseline space-x-2 mt-1">
-            <span id="metric-open-incidents" class="text-2xl font-bold text-rose-400">--</span>
-            <span class="text-xs text-slate-500">/ <span id="metric-resolved-incidents" class="text-emerald-400">--</span> resolved</span>
+        <div>
+          <div class="flex items-center gap-2.5">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">AegisLog AI</h1>
+            <span class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-300 border border-teal-500/25">
+              <span class="relative flex h-2 w-2">
+                <span id="live-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
+                <span id="live-dot" class="relative inline-flex rounded-full h-2 w-2 bg-teal-400"></span>
+              </span>
+              <span id="live-label">Live Stream</span>
+            </span>
+            <span id="cache-backend-badge" class="hidden md:inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-violet-500/10 text-violet-300 border border-violet-500/25">
+              <i class="fa-solid fa-database text-[10px]"></i> Cache Ready
+            </span>
           </div>
-          <p class="text-[11px] text-slate-500 mt-1">Unresolved triage queue</p>
+          <p class="text-[11px] text-zinc-400 hidden sm:block">Autonomous Root Cause Analysis &amp; Incident Triage</p>
         </div>
+      </div>
 
-        <!-- Deduplication Cache Hit Ratio -->
-        <div class="bg-cardDark border border-borderDark rounded-lg p-4">
-          <p class="text-xs uppercase font-medium text-slate-400">Deduplication Ratio</p>
-          <p id="metric-cache-ratio" class="text-2xl font-bold text-indigo-400 mt-1">--%</p>
-          <p class="text-[11px] text-slate-500 mt-1">LLM inference bypass rate</p>
+      <div class="flex items-center gap-2.5">
+        <button onclick="openSimulateModal()"
+          class="text-xs font-semibold px-3.5 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-teal-500 hover:from-violet-500 hover:to-teal-400 text-white shadow-md shadow-violet-600/20 transition cursor-pointer">
+          <i class="fa-solid fa-flask mr-1.5"></i>Simulate Log
+        </button>
+
+        <button id="polling-toggle-btn" onclick="togglePolling()"
+          class="text-xs font-medium px-3 py-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-zinc-300 border border-obsidian-700 transition cursor-pointer">
+          <i id="polling-icon" class="fa-solid fa-pause mr-1.5 text-amber-400"></i><span id="polling-text">Pause</span>
+        </button>
+
+        <button onclick="fetchTelemetry(true)" title="Refresh now"
+          class="text-xs font-medium px-3 py-2 rounded-xl bg-obsidian-900 hover:bg-obsidian-800 text-zinc-300 border border-obsidian-700 transition cursor-pointer">
+          <i class="fa-solid fa-arrows-rotate"></i>
+        </button>
+
+        <a href="/logout"
+          class="text-xs font-semibold px-3 py-2 rounded-xl bg-obsidian-900 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/40 text-zinc-300 border border-obsidian-700 transition">
+          <i class="fa-solid fa-right-from-bracket mr-1.5"></i>Logout
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto px-6 py-7 space-y-7">
+
+    <!-- KPI Metrics Grid -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-obsidian-900/90 border border-obsidian-700/80 rounded-2xl p-5 hover:border-violet-500/40 transition relative overflow-hidden">
+        <div class="absolute top-0 right-0 w-24 h-24 bg-violet-500/5 rounded-full -mr-8 -mt-8"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Logs Ingested</span>
+          <span class="w-8 h-8 rounded-lg bg-violet-500/15 text-violet-300 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-server"></i>
+          </span>
         </div>
+        <div id="metric-total-logs" class="text-3xl font-extrabold text-white tracking-tight">0</div>
+        <p class="text-xs text-zinc-500 mt-1.5">Session ingestion volume</p>
+      </div>
 
-        <!-- Cache Hits vs Misses -->
-        <div class="bg-cardDark border border-borderDark rounded-lg p-4">
-          <p class="text-xs uppercase font-medium text-slate-400">Cache Hits / Misses</p>
-          <div class="flex items-baseline space-x-2 mt-1">
-            <span id="metric-cache-hits" class="text-2xl font-bold text-cyan-400">--</span>
-            <span class="text-xs text-slate-500">hits / <span id="metric-cache-misses" class="text-amber-400">--</span> miss</span>
-          </div>
-          <p class="text-[11px] text-slate-500 mt-1">Signature query distribution</p>
+      <div class="bg-obsidian-900/90 border border-obsidian-700/80 rounded-2xl p-5 hover:border-rose-500/40 transition relative overflow-hidden">
+        <div class="absolute top-0 right-0 w-24 h-24 bg-rose-500/5 rounded-full -mr-8 -mt-8"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Open Incidents</span>
+          <span class="w-8 h-8 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+          </span>
         </div>
+        <div class="flex items-baseline gap-2.5">
+          <span id="metric-active" class="text-3xl font-extrabold text-rose-400 tracking-tight">0</span>
+          <span class="text-xs text-zinc-400">/ <span id="metric-resolved" class="text-teal-300 font-semibold">0</span> resolved</span>
+        </div>
+        <p class="text-xs text-zinc-500 mt-1.5"><span id="metric-total-incidents">0</span> total recorded</p>
+      </div>
 
+      <div class="bg-obsidian-900/90 border border-obsidian-700/80 rounded-2xl p-5 hover:border-teal-500/40 transition relative overflow-hidden">
+        <div class="absolute top-0 right-0 w-24 h-24 bg-teal-500/5 rounded-full -mr-8 -mt-8"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Deduplication Rate</span>
+          <span class="w-8 h-8 rounded-lg bg-teal-500/15 text-teal-300 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-bolt"></i>
+          </span>
+        </div>
+        <div id="metric-dedup" class="text-3xl font-extrabold text-teal-300 tracking-tight">0%</div>
+        <p class="text-xs text-zinc-500 mt-1.5">LLM inference bypass ratio</p>
+      </div>
+
+      <div class="bg-obsidian-900/90 border border-obsidian-700/80 rounded-2xl p-5 hover:border-amber-500/40 transition relative overflow-hidden">
+        <div class="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full -mr-8 -mt-8"></div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">RCA Cache Lookups</span>
+          <span class="w-8 h-8 rounded-lg bg-amber-500/15 text-amber-300 flex items-center justify-center text-xs">
+            <i class="fa-solid fa-fingerprint"></i>
+          </span>
+        </div>
+        <div class="flex items-baseline gap-2.5">
+          <span id="metric-hits" class="text-3xl font-extrabold text-violet-300 tracking-tight">0</span>
+          <span class="text-xs text-zinc-400">hits / <span id="metric-misses" class="text-amber-300 font-semibold">0</span> miss</span>
+        </div>
+        <p class="text-xs text-zinc-500 mt-1.5">SHA-256 signature store</p>
       </div>
     </section>
 
-    <!-- Incident Stream Section -->
-    <section class="space-y-4">
-      <div class="flex items-center justify-between">
-        <h2 class="text-lg font-semibold text-white">Live Incident Stream</h2>
-        <span id="incident-count-tag" class="text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded">0 incidents listed</span>
+    <!-- Severity & Service Distribution Strip -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="bg-obsidian-900/80 border border-obsidian-700/70 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Severity Distribution</span>
+          <span class="text-[11px] text-zinc-500">Click pill to filter</span>
+        </div>
+        <div id="severity-strip" class="grid grid-cols-4 gap-2.5">
+          <button onclick="setSeverityFilter('CRITICAL')" class="text-left p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/25 hover:border-rose-400/60 transition cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-rose-300">Critical</div>
+            <div id="sev-CRITICAL" class="text-lg font-bold text-white mt-0.5">0</div>
+          </button>
+          <button onclick="setSeverityFilter('HIGH')" class="text-left p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 hover:border-amber-400/60 transition cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-amber-300">High</div>
+            <div id="sev-HIGH" class="text-lg font-bold text-white mt-0.5">0</div>
+          </button>
+          <button onclick="setSeverityFilter('MEDIUM')" class="text-left p-2.5 rounded-xl bg-violet-500/10 border border-violet-500/25 hover:border-violet-400/60 transition cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-violet-300">Medium</div>
+            <div id="sev-MEDIUM" class="text-lg font-bold text-white mt-0.5">0</div>
+          </button>
+          <button onclick="setSeverityFilter('LOW')" class="text-left p-2.5 rounded-xl bg-teal-500/10 border border-teal-500/25 hover:border-teal-400/60 transition cursor-pointer">
+            <div class="text-[10px] font-bold uppercase text-teal-300">Low</div>
+            <div id="sev-LOW" class="text-lg font-bold text-white mt-0.5">0</div>
+          </button>
+        </div>
       </div>
 
-      <!-- Feed Container -->
-      <div id="incidents-container" class="space-y-4">
-        <div class="bg-cardDark border border-borderDark rounded-lg p-6 text-center text-slate-400 text-sm">
-          Awaiting incoming log traffic...
+      <div class="bg-obsidian-900/80 border border-obsidian-700/70 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Top Affected Services</span>
+          <button onclick="resetFilters()" class="text-[11px] text-violet-300 hover:text-violet-200 cursor-pointer">Reset filters</button>
         </div>
+        <div id="service-breakdown" class="flex flex-wrap gap-2">
+          <span class="text-xs text-zinc-500">No service telemetry yet.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls Bar -->
+    <section class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <h2 class="text-lg font-bold text-white">Live Incident Stream</h2>
+        <span id="incident-count-badge" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-obsidian-850 text-violet-200 border border-obsidian-700">
+          0 incidents
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-zinc-500 text-xs"></i>
+          <input id="search-input" type="text" placeholder="Search service, error, or RCA..."
+            oninput="renderIncidents()"
+            class="bg-obsidian-900 border border-obsidian-700 rounded-xl py-1.5 pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 w-56 focus:outline-none focus:border-violet-500">
+        </div>
+
+        <select id="status-filter" onchange="renderIncidents()"
+          class="bg-obsidian-900 border border-obsidian-700 rounded-xl py-1.5 px-3 text-xs text-zinc-200 focus:outline-none focus:border-violet-500">
+          <option value="ALL">All Statuses</option>
+          <option value="Open">Open</option>
+          <option value="Investigating">Investigating</option>
+          <option value="Resolved">Resolved</option>
+        </select>
+
+        <select id="severity-filter" onchange="renderIncidents()"
+          class="bg-obsidian-900 border border-obsidian-700 rounded-xl py-1.5 px-3 text-xs text-zinc-200 focus:outline-none focus:border-violet-500">
+          <option value="ALL">All Severities</option>
+          <option value="CRITICAL">CRITICAL</option>
+          <option value="HIGH">HIGH</option>
+          <option value="MEDIUM">MEDIUM</option>
+          <option value="LOW">LOW</option>
+        </select>
+
+        <select id="service-filter" onchange="renderIncidents()"
+          class="bg-obsidian-900 border border-obsidian-700 rounded-xl py-1.5 px-3 text-xs text-zinc-200 focus:outline-none focus:border-violet-500">
+          <option value="ALL">All Services</option>
+        </select>
+
+        <button onclick="clearResolved()"
+          class="text-xs font-medium px-3 py-1.5 rounded-xl bg-obsidian-900 hover:bg-rose-500/15 hover:text-rose-300 hover:border-rose-500/40 text-zinc-300 border border-obsidian-700 transition cursor-pointer">
+          <i class="fa-solid fa-broom mr-1"></i>Clear Resolved
+        </button>
+      </div>
+    </section>
+
+    <!-- Incident Feed -->
+    <section id="incidents-container" class="space-y-4">
+      <div class="text-center py-14 bg-obsidian-900/60 border border-obsidian-700/70 rounded-2xl text-zinc-500 text-sm">
+        Waiting for incoming telemetry logs...
       </div>
     </section>
 
   </main>
 
+  <!-- Simulate Log Modal -->
+  <div id="simulate-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-obsidian-900 border border-obsidian-700 rounded-2xl shadow-2xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+          <span class="w-8 h-8 rounded-lg bg-violet-500/20 text-violet-300 flex items-center justify-center text-sm">
+            <i class="fa-solid fa-flask"></i>
+          </span>
+          <div>
+            <h3 class="text-base font-bold text-white">Simulate Microservice Log</h3>
+            <p class="text-xs text-zinc-400">Inject a test payload into <code class="font-mono text-teal-300">/api/v1/logs</code></p>
+          </div>
+        </div>
+        <button onclick="closeSimulateModal()" class="text-zinc-400 hover:text-white cursor-pointer">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-2 mb-4">
+        <button type="button" onclick="applyPreset('stripe')" class="text-[11px] px-2.5 py-1 rounded-lg bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 text-violet-300 cursor-pointer">Stripe Timeout</button>
+        <button type="button" onclick="applyPreset('db')" class="text-[11px] px-2.5 py-1 rounded-lg bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 text-rose-300 cursor-pointer">DB Pool Exhausted</button>
+        <button type="button" onclick="applyPreset('jwt')" class="text-[11px] px-2.5 py-1 rounded-lg bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 text-amber-300 cursor-pointer">JWT KeyError</button>
+      </div>
+
+      <form onsubmit="submitSimulatedLog(event)" class="space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-zinc-400 mb-1">Service Name</label>
+            <input id="sim-service" type="text" required value="payment-service"
+              class="w-full bg-obsidian-950 border border-obsidian-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-violet-500">
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-zinc-400 mb-1">Log Level</label>
+            <select id="sim-level" class="w-full bg-obsidian-950 border border-obsidian-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-violet-500">
+              <option value="ERROR">ERROR</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="WARNING">WARNING</option>
+              <option value="INFO">INFO</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold uppercase text-zinc-400 mb-1">Error Message</label>
+          <input id="sim-message" type="text" required value="ConnectionTimeout: Failed to reach Stripe payment gateway"
+            class="w-full bg-obsidian-950 border border-obsidian-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-violet-500">
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold uppercase text-zinc-400 mb-1">Stack Trace</label>
+          <textarea id="sim-stack" rows="4"
+            class="w-full bg-obsidian-950 border border-obsidian-700 rounded-xl px-3 py-2 text-xs font-mono text-zinc-200 focus:outline-none focus:border-violet-500">Traceback (most recent call last):
+  File "app/payment.py", line 42, in charge_card
+    resp = stripe.Charge.create(timeout=3.0)
+TimeoutError: Upstream gateway unreachable after 3000ms</textarea>
+        </div>
+
+        <div class="flex justify-end gap-2.5 pt-2">
+          <button type="button" onclick="closeSimulateModal()"
+            class="px-4 py-2 rounded-xl text-xs font-medium bg-obsidian-850 text-zinc-300 hover:bg-obsidian-800 border border-obsidian-700 cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-violet-600 to-teal-500 hover:from-violet-500 hover:to-teal-400 text-white cursor-pointer">
+            Send Telemetry
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2"></div>
+
   <script>
-    async function fetchMetrics() {
-      try {
-        const res = await fetch('/api/v1/metrics');
-        if (!res.ok) return;
-        const data = await res.json();
+    let allIncidents = [];
+    let expandedTraces = new Set();
+    let pollingEnabled = true;
+    let pollTimer = null;
 
-        document.getElementById('metric-total-logs').textContent = data.total_logs_ingested?.toLocaleString() ?? 0;
-        document.getElementById('metric-open-incidents').textContent = data.open_incidents ?? 0;
-        document.getElementById('metric-resolved-incidents').textContent = data.resolved_incidents ?? 0;
-        document.getElementById('metric-cache-ratio').textContent = `${data.cache_hit_ratio_percent ?? 0}%`;
-        document.getElementById('metric-cache-hits').textContent = data.cache_hits ?? 0;
-        document.getElementById('metric-cache-misses').textContent = data.cache_misses ?? 0;
-      } catch (err) {
-        console.error('Error fetching metrics:', err);
-      }
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
-    async function updateIncidentStatus(incidentId, newStatus) {
-      try {
-        await fetch(`/api/v1/incidents/${incidentId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: newStatus }),
-        });
-        fetchIncidents();
-        fetchMetrics();
-      } catch (err) {
-        console.error('Failed to update incident status:', err);
-      }
+    function showToast(message, tone = 'teal') {
+      const container = document.getElementById('toast-container');
+      const colors = tone === 'rose'
+        ? 'bg-rose-950/90 border-rose-500/40 text-rose-200'
+        : 'bg-obsidian-900/95 border-teal-500/40 text-teal-200';
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur ${colors} transition-opacity`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
     }
 
-    async function fetchIncidents() {
+    function severityStyle(sev) {
+      const s = (sev || 'HIGH').toUpperCase();
+      if (s === 'CRITICAL') {
+        return {
+          badge: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+          border: 'border-l-rose-500',
+          icon: 'fa-skull-crossbones'
+        };
+      }
+      if (s === 'HIGH') {
+        return {
+          badge: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+          border: 'border-l-amber-400',
+          icon: 'fa-flame'
+        };
+      }
+      if (s === 'MEDIUM') {
+        return {
+          badge: 'bg-violet-500/15 text-violet-300 border-violet-500/35',
+          border: 'border-l-violet-400',
+          icon: 'fa-circle-exclamation'
+        };
+      }
+      return {
+        badge: 'bg-teal-500/15 text-teal-300 border-teal-500/35',
+        border: 'border-l-teal-400',
+        icon: 'fa-circle-info'
+      };
+    }
+
+    function statusBadgeClass(status) {
+      if (status === 'Resolved') return 'text-teal-300 border-teal-500/40 bg-teal-500/10';
+      if (status === 'Investigating') return 'text-violet-300 border-violet-500/40 bg-violet-500/10';
+      return 'text-rose-300 border-rose-500/40 bg-rose-500/10';
+    }
+
+    async function fetchTelemetry(manual = false) {
       try {
-        const res = await fetch('/api/v1/incidents');
-        if (!res.ok) return;
-        const incidents = await res.json();
+        const [metricsRes, incidentsRes] = await Promise.all([
+          fetch('/api/v1/metrics'),
+          fetch('/api/v1/incidents')
+        ]);
 
-        const container = document.getElementById('incidents-container');
-        document.getElementById('incident-count-tag').textContent = `${incidents.length} incidents listed`;
+        if (metricsRes.ok) {
+          const m = await metricsRes.json();
+          document.getElementById('metric-total-logs').innerText = m.total_logs_ingested ?? 0;
+          document.getElementById('metric-active').innerText = m.open_incidents ?? 0;
+          document.getElementById('metric-resolved').innerText = m.resolved_incidents ?? 0;
+          document.getElementById('metric-total-incidents').innerText = m.total_incidents ?? 0;
+          document.getElementById('metric-dedup').innerText = `${Math.round(m.cache_hit_ratio_percent ?? 0)}%`;
+          document.getElementById('metric-hits').innerText = m.cache_hits ?? 0;
+          document.getElementById('metric-misses').innerText = m.cache_misses ?? 0;
 
-        if (!incidents.length) {
-          container.innerHTML = `
-            <div class="bg-cardDark border border-borderDark rounded-lg p-6 text-center text-slate-400 text-sm">
-              No active error incidents recorded. System healthy.
-            </div>`;
-          return;
-        }
-
-        container.innerHTML = incidents.map(item => {
-          const analysis = item.ai_analysis;
-          let aiContent = '';
-
-          if (!analysis) {
-            aiContent = `
-              <div class="mt-4 p-3 bg-blue-950/40 border border-blue-900/60 rounded-md flex items-center space-x-3">
-                <svg class="animate-spin h-4 w-4 text-blue-400" viewBox="0 0 24 24" fill="none">
-                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                </svg>
-                <span class="text-xs text-blue-300">AI Agent is analyzing stack trace via Groq...</span>
-              </div>
-            `;
+          const cacheBadge = document.getElementById('cache-backend-badge');
+          if (m.redis_connected) {
+            cacheBadge.innerHTML = '<i class="fa-solid fa-bolt text-[10px]"></i> Redis Connected';
           } else {
-            const severityColor = analysis.severity === 'CRITICAL' 
-              ? 'bg-rose-950/60 text-rose-300 border-rose-800' 
-              : analysis.severity === 'HIGH' 
-              ? 'bg-amber-950/60 text-amber-300 border-amber-800' 
-              : 'bg-blue-950/60 text-blue-300 border-blue-800';
-
-            aiContent = `
-              <div class="mt-4 p-4 bg-slate-900/90 border border-slate-800 rounded-md space-y-3">
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center space-x-2">
-                    <span class="text-xs font-semibold text-emerald-400 uppercase tracking-wider">AI Root Cause Diagnosis</span>
-                    <span class="text-[11px] px-2 py-0.5 rounded border ${severityColor}">
-                      ${analysis.severity || 'UNKNOWN'}
-                    </span>
-                  </div>
-                  <span class="text-xs text-slate-400">Target: <code class="text-slate-300">${analysis.affected_component || 'N/A'}</code></span>
-                </div>
-                <p class="text-sm text-slate-200">${analysis.root_cause}</p>
-                <div class="pt-2 border-t border-slate-800 text-xs">
-                  <span class="font-semibold text-emerald-400">Suggested Remediation:</span>
-                  <p class="text-slate-300 mt-1">${analysis.suggested_fix}</p>
-                </div>
-              </div>
-            `;
+            cacheBadge.innerHTML = '<i class="fa-solid fa-memory text-[10px]"></i> In-Memory Cache';
           }
 
-          return `
-            <div class="bg-cardDark border border-borderDark rounded-lg p-5 transition hover:border-slate-700">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                  <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-950 text-amber-400 border border-amber-800">
-                    ${item.level}
-                  </span>
-                  <span class="font-semibold text-white">${item.service_name}</span>
-                  <span class="text-xs text-slate-500">${item.timestamp}</span>
-                </div>
-                <div class="flex items-center space-x-2 text-xs">
-                  <label class="text-slate-400">Status:</label>
-                  <select onchange="updateIncidentStatus('${item.id}', this.value)" class="bg-slate-900 border border-borderDark text-slate-200 rounded px-2 py-1 focus:outline-none focus:border-accentBlue">
-                    <option value="Open" ${item.status === 'Open' ? 'selected' : ''}>Open</option>
-                    <option value="Investigating" ${item.status === 'Investigating' ? 'selected' : ''}>Investigating</option>
-                    <option value="Resolved" ${item.status === 'Resolved' ? 'selected' : ''}>Resolved</option>
-                  </select>
-                </div>
-              </div>
+          const sev = m.severity_breakdown || {};
+          ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].forEach(k => {
+            const el = document.getElementById(`sev-${k}`);
+            if (el) el.innerText = sev[k] ?? 0;
+          });
 
-              <div class="mt-3 text-xs text-rose-400 font-mono bg-rose-950/20 border border-rose-900/30 p-2.5 rounded">
-                ${item.message}
-              </div>
+          renderServiceBreakdown(m.service_breakdown || {});
+        }
 
-              ${aiContent}
-            </div>
-          `;
-        }).join('');
+        if (incidentsRes.ok) {
+          allIncidents = await incidentsRes.json();
+          syncServiceFilterOptions();
+          renderIncidents();
+        }
 
+        if (manual) showToast('Telemetry refreshed');
       } catch (err) {
-        console.error('Error fetching incidents:', err);
+        console.error('Polling error:', err);
       }
     }
 
-    function refreshAll() {
-      fetchMetrics();
-      fetchIncidents();
+    function renderServiceBreakdown(breakdown) {
+      const container = document.getElementById('service-breakdown');
+      const entries = Object.entries(breakdown);
+      if (entries.length === 0) {
+        container.innerHTML = '<span class="text-xs text-zinc-500">No service telemetry yet.</span>';
+        return;
+      }
+      container.innerHTML = entries.map(([svc, count]) => `
+        <button onclick="setServiceFilter('${escapeHtml(svc)}')"
+          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-obsidian-850 hover:bg-obsidian-800 border border-obsidian-700 hover:border-violet-500/40 text-xs transition cursor-pointer">
+          <span class="font-mono text-zinc-200">${escapeHtml(svc)}</span>
+          <span class="px-1.5 py-0.5 rounded-md bg-violet-500/20 text-violet-300 font-bold text-[10px]">${count}</span>
+        </button>
+      `).join('');
     }
 
-    refreshAll();
-    setInterval(refreshAll, 3000);
+    function syncServiceFilterOptions() {
+      const select = document.getElementById('service-filter');
+      const current = select.value;
+      const services = [...new Set(allIncidents.map(i => i.service_name).filter(Boolean))].sort();
+      select.innerHTML = '<option value="ALL">All Services</option>' +
+        services.map(s => `<option value="${escapeHtml(s)}" ${s === current ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
+    }
+
+    function setSeverityFilter(sev) {
+      const select = document.getElementById('severity-filter');
+      select.value = select.value === sev ? 'ALL' : sev;
+      renderIncidents();
+    }
+
+    function setServiceFilter(svc) {
+      const select = document.getElementById('service-filter');
+      select.value = select.value === svc ? 'ALL' : svc;
+      renderIncidents();
+    }
+
+    function resetFilters() {
+      document.getElementById('search-input').value = '';
+      document.getElementById('status-filter').value = 'ALL';
+      document.getElementById('severity-filter').value = 'ALL';
+      document.getElementById('service-filter').value = 'ALL';
+      renderIncidents();
+    }
+
+    async function updateStatus(id, newStatus) {
+      const res = await fetch(`/api/v1/incidents/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res.ok) {
+        showToast(`Status updated to ${newStatus}`);
+        fetchTelemetry();
+      } else {
+        showToast('Failed to update status', 'rose');
+      }
+    }
+
+    async function reanalyzeIncident(id) {
+      const res = await fetch(`/api/v1/incidents/${encodeURIComponent(id)}/reanalyze`, {
+        method: 'POST'
+      });
+      if (res.ok) {
+        showToast('Re-running AI root cause analysis...');
+        setTimeout(() => fetchTelemetry(), 1200);
+      } else {
+        showToast('Failed to trigger re-analysis', 'rose');
+      }
+    }
+
+    async function deleteIncident(id) {
+      const res = await fetch(`/api/v1/incidents/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        showToast('Incident deleted');
+        fetchTelemetry();
+      } else {
+        showToast('Failed to delete incident', 'rose');
+      }
+    }
+
+    async function clearResolved() {
+      const res = await fetch('/api/v1/incidents?scope=resolved', { method: 'DELETE' });
+      if (res.ok) {
+        const data = await res.json();
+        showToast(`Cleared ${data.deleted_count ?? 0} resolved incident(s)`);
+        fetchTelemetry();
+      }
+    }
+
+    function toggleTrace(id) {
+      if (expandedTraces.has(id)) {
+        expandedTraces.delete(id);
+      } else {
+        expandedTraces.add(id);
+      }
+      renderIncidents();
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text).then(() => showToast('Copied to clipboard'));
+    }
+
+    function renderIncidents() {
+      const container = document.getElementById('incidents-container');
+      const query = document.getElementById('search-input').value.trim().toLowerCase();
+      const statusFilter = document.getElementById('status-filter').value;
+      const severityFilter = document.getElementById('severity-filter').value;
+      const serviceFilter = document.getElementById('service-filter').value;
+
+      const filtered = allIncidents.filter(inc => {
+        const rca = inc.ai_analysis || {};
+        const sev = (rca.severity || inc.level || 'ERROR').toUpperCase();
+        const matchesQuery = !query ||
+          (inc.service_name || '').toLowerCase().includes(query) ||
+          (inc.message || '').toLowerCase().includes(query) ||
+          (rca.root_cause || '').toLowerCase().includes(query) ||
+          (rca.affected_component || '').toLowerCase().includes(query);
+        const matchesStatus = statusFilter === 'ALL' || inc.status === statusFilter;
+        const matchesSeverity = severityFilter === 'ALL' || sev === severityFilter;
+        const matchesService = serviceFilter === 'ALL' || inc.service_name === serviceFilter;
+        return matchesQuery && matchesStatus && matchesSeverity && matchesService;
+      });
+
+      document.getElementById('incident-count-badge').innerText = `${filtered.length} incident${filtered.length === 1 ? '' : 's'}`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-14 bg-obsidian-900/60 border border-obsidian-700/70 rounded-2xl text-zinc-500 text-sm">
+            <i class="fa-regular fa-circle-check text-2xl text-teal-400/60 mb-2 block"></i>
+            No matching incidents found.
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(inc => {
+        const rca = inc.ai_analysis || null;
+        const sev = (rca?.severity || inc.level || 'ERROR').toUpperCase();
+        const style = severityStyle(sev);
+        const isExpanded = expandedTraces.has(inc.id);
+        const hasTrace = Boolean((inc.stack_trace || '').trim());
+        const shortSig = inc.signature_hash ? inc.signature_hash.slice(0, 8) : '';
+
+        return `
+        <article class="bg-obsidian-900/90 border border-obsidian-700/80 border-l-4 ${style.border} rounded-2xl p-5 shadow-lg hover:border-obsidian-700 transition">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3.5">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-bold uppercase border ${style.badge}">
+                <i class="fa-solid ${style.icon} text-[10px]"></i> ${escapeHtml(sev)}
+              </span>
+              <span class="font-bold text-white text-base">${escapeHtml(inc.service_name)}</span>
+              <span class="text-xs text-zinc-400 font-mono">${escapeHtml(inc.timestamp || inc.created_at || '')}</span>
+              ${inc.cache_hit ? `
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-teal-500/10 text-teal-300 border border-teal-500/25">
+                  <i class="fa-solid fa-bolt text-[10px]"></i> Cache Hit
+                </span>
+              ` : ''}
+              ${shortSig ? `
+                <span class="hidden sm:inline-block font-mono text-[10px] px-2 py-0.5 rounded bg-obsidian-950 text-zinc-400 border border-obsidian-700">
+                  #${escapeHtml(shortSig)}
+                </span>
+              ` : ''}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <select onchange="updateStatus('${escapeHtml(inc.id)}', this.value)"
+                class="rounded-xl border px-2.5 py-1 text-xs font-semibold focus:outline-none cursor-pointer ${statusBadgeClass(inc.status)}">
+                <option class="bg-obsidian-950 text-zinc-100" value="Open" ${inc.status === 'Open' ? 'selected' : ''}>Open</option>
+                <option class="bg-obsidian-950 text-zinc-100" value="Investigating" ${inc.status === 'Investigating' ? 'selected' : ''}>Investigating</option>
+                <option class="bg-obsidian-950 text-zinc-100" value="Resolved" ${inc.status === 'Resolved' ? 'selected' : ''}>Resolved</option>
+              </select>
+
+              ${inc.status !== 'Resolved' ? `
+                <button onclick="updateStatus('${escapeHtml(inc.id)}', 'Resolved')" title="Mark Resolved"
+                  class="px-2.5 py-1 rounded-xl text-xs font-semibold bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/30 transition cursor-pointer">
+                  <i class="fa-solid fa-check mr-1"></i>Resolve
+                </button>
+              ` : ''}
+
+              <button onclick="reanalyzeIncident('${escapeHtml(inc.id)}')" title="Re-run AI Analysis"
+                class="px-2.5 py-1 rounded-xl text-xs bg-obsidian-850 hover:bg-obsidian-800 text-violet-300 border border-obsidian-700 transition cursor-pointer">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+              </button>
+
+              <button onclick="deleteIncident('${escapeHtml(inc.id)}')" title="Delete Incident"
+                class="px-2.5 py-1 rounded-xl text-xs bg-obsidian-850 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 border border-obsidian-700 transition cursor-pointer">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Error Message -->
+          <div class="bg-rose-950/25 border border-rose-500/25 rounded-xl px-4 py-2.5 font-mono text-xs text-rose-200 mb-3.5 flex items-start justify-between gap-3">
+            <span class="break-all">${escapeHtml(inc.message)}</span>
+            ${hasTrace ? `
+              <button onclick="toggleTrace('${escapeHtml(inc.id)}')" class="shrink-0 text-[11px] font-sans font-semibold text-violet-300 hover:text-violet-200 cursor-pointer">
+                ${isExpanded ? 'Hide Trace' : 'View Trace'}
+              </button>
+            ` : ''}
+          </div>
+
+          ${hasTrace && isExpanded ? `
+            <div class="mb-3.5 bg-obsidian-950 border border-obsidian-700 rounded-xl p-3.5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Stack Trace</span>
+                <button onclick="copyText(decodeURIComponent('${encodeURIComponent(inc.stack_trace || '')}'))"
+                  class="text-[11px] text-teal-300 hover:text-teal-200 cursor-pointer">
+                  <i class="fa-regular fa-copy mr-1"></i>Copy
+                </button>
+              </div>
+              <pre class="font-mono text-[11px] text-zinc-300 overflow-x-auto whitespace-pre-wrap leading-relaxed">${escapeHtml(inc.stack_trace)}</pre>
+            </div>
+          ` : ''}
+
+          <!-- AI RCA Diagnosis -->
+          <div class="bg-obsidian-950/80 border border-obsidian-700/80 rounded-xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-violet-300">
+                <i class="fa-solid fa-sparkles mr-1 text-teal-300"></i>AI Root Cause Diagnosis
+              </span>
+              ${rca?.affected_component ? `
+                <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-violet-500/10 text-violet-200 border border-violet-500/25">
+                  Component: ${escapeHtml(rca.affected_component)}
+                </span>
+              ` : ''}
+            </div>
+
+            ${rca ? `
+              <p class="text-sm text-zinc-100 leading-relaxed mb-3">${escapeHtml(rca.root_cause)}</p>
+              ${rca.suggested_fix ? `
+                <div class="pt-3 border-t border-obsidian-700/70">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-teal-300 block mb-1">Suggested Remediation</span>
+                  <p class="text-xs text-zinc-300 leading-relaxed">${escapeHtml(rca.suggested_fix)}</p>
+                </div>
+              ` : ''}
+            ` : `
+              <div class="flex items-center gap-2 text-xs text-amber-300">
+                <i class="fa-solid fa-circle-notch fa-spin"></i>
+                <span>Analyzing stack trace in background worker...</span>
+              </div>
+            `}
+          </div>
+        </article>`;
+      }).join('');
+    }
+
+    function togglePolling() {
+      pollingEnabled = !pollingEnabled;
+      const icon = document.getElementById('polling-icon');
+      const text = document.getElementById('polling-text');
+      const ping = document.getElementById('live-ping');
+      const dot = document.getElementById('live-dot');
+      const label = document.getElementById('live-label');
+
+      if (pollingEnabled) {
+        icon.className = 'fa-solid fa-pause mr-1.5 text-amber-400';
+        text.innerText = 'Pause';
+        ping.classList.remove('hidden');
+        dot.className = 'relative inline-flex rounded-full h-2 w-2 bg-teal-400';
+        label.innerText = 'Live Stream';
+        fetchTelemetry();
+      } else {
+        icon.className = 'fa-solid fa-play mr-1.5 text-teal-400';
+        text.innerText = 'Resume';
+        ping.classList.add('hidden');
+        dot.className = 'relative inline-flex rounded-full h-2 w-2 bg-amber-400';
+        label.innerText = 'Paused';
+      }
+    }
+
+    function openSimulateModal() {
+      document.getElementById('simulate-modal').classList.remove('hidden');
+    }
+
+    function closeSimulateModal() {
+      document.getElementById('simulate-modal').classList.add('hidden');
+    }
+
+    function applyPreset(type) {
+      const svc = document.getElementById('sim-service');
+      const lvl = document.getElementById('sim-level');
+      const msg = document.getElementById('sim-message');
+      const stk = document.getElementById('sim-stack');
+
+      if (type === 'stripe') {
+        svc.value = 'payment-service';
+        lvl.value = 'ERROR';
+        msg.value = 'ConnectionTimeout: Failed to reach Stripe payment gateway';
+        stk.value = 'Traceback (most recent call last):\n  File "app/payment.py", line 42, in charge_card\n    resp = stripe.Charge.create(timeout=3.0)\nTimeoutError: Upstream gateway unreachable after 3000ms';
+      } else if (type === 'db') {
+        svc.value = 'order-service';
+        lvl.value = 'CRITICAL';
+        msg.value = 'OperationalError: PostgreSQL QueuePool limit of size 5 overflow 10 reached';
+        stk.value = 'Traceback (most recent call last):\n  File "app/db_pool.py", line 108, in get_session\n    conn = pool.connect(timeout=5)\nsqlalchemy.exc.TimeoutError: QueuePool limit reached';
+      } else if (type === 'jwt') {
+        svc.value = 'auth-service';
+        lvl.value = 'ERROR';
+        msg.value = "KeyError: 'jwt_token' missing in Authorization header";
+        stk.value = 'Traceback (most recent call last):\n  File "app/auth_middleware.py", line 15, in verify_request\n    token = headers["jwt_token"]\nKeyError: \'jwt_token\'';
+      }
+    }
+
+    async function submitSimulatedLog(e) {
+      e.preventDefault();
+      const payload = {
+        service_name: document.getElementById('sim-service').value.trim(),
+        level: document.getElementById('sim-level').value,
+        message: document.getElementById('sim-message').value.trim(),
+        stack_trace: document.getElementById('sim-stack').value
+      };
+
+      const res = await fetch('/api/v1/logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        closeSimulateModal();
+        showToast('Telemetry accepted — AI worker diagnosing...');
+        setTimeout(() => fetchTelemetry(), 400);
+        setTimeout(() => fetchTelemetry(), 2000);
+      } else {
+        showToast('Failed to send log payload', 'rose');
+      }
+    }
+
+    fetchTelemetry();
+    pollTimer = setInterval(() => {
+      if (pollingEnabled) fetchTelemetry();
+    }, 3000);
   </script>
 </body>
 </html>
